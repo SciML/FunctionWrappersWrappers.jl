@@ -3,7 +3,7 @@ module FunctionWrappersWrappersEnzymeExt
 using FunctionWrappersWrappers
 using FunctionWrappersWrappers: SingleCacheStorage, DictCacheStorage, NoCacheStorage
 using Enzyme: Enzyme
-using EnzymeCore: EnzymeCore, BatchDuplicated, Const, Duplicated, Forward, ForwardWithPrimal
+using EnzymeCore: EnzymeCore, BatchDuplicated, Const, Duplicated, Forward
 using EnzymeCore.EnzymeRules: EnzymeRules
 
 # =============================================================================
@@ -35,13 +35,12 @@ EnzymeRules.inactive_type(::Type{NoCacheStorage}) = true
 # `Rosenbrock23(autodiff = AutoEnzyme(set_runtime_activity(Forward)))` path
 # on an in-place time-dependent RHS; see OrdinaryDiffEq.jl PR #3518).
 #
-# `_fwd_mode(needs_primal, RuntimeActivity, StrongZero)` returns the
-# `ForwardMode` matching the outer config so the delegated call inherits
-# those flags.
+# `_fwd_mode(RuntimeActivity, StrongZero)` builds a `Forward` mode that
+# preserves those flags for the delegated call.
 @inline function _fwd_mode(
-        ::Val{NeedsPrimal}, ::Val{RuntimeActivity}, ::Val{StrongZero}
-    ) where {NeedsPrimal, RuntimeActivity, StrongZero}
-    mode = NeedsPrimal ? ForwardWithPrimal : Forward
+        ::Val{RuntimeActivity}, ::Val{StrongZero}
+    ) where {RuntimeActivity, StrongZero}
+    mode = Forward
     RuntimeActivity && (mode = Enzyme.set_runtime_activity(mode))
     StrongZero && (mode = Enzyme.set_strong_zero(mode))
     return mode
@@ -69,7 +68,7 @@ function EnzymeRules.forward(
         args::Vararg{EnzymeCore.Annotation, N}
     ) where {T, W, N, RuntimeActivity, StrongZero}
     f_orig = unwrap(func.val)
-    mode = _fwd_mode(Val(false), Val(RuntimeActivity), Val(StrongZero))
+    mode = _fwd_mode(Val(RuntimeActivity), Val(StrongZero))
     if W == 1
         shadow_result = Enzyme.autodiff(mode, Const(f_orig), Duplicated{T}, args...)
         return shadow_result[1]::T
@@ -97,7 +96,7 @@ function EnzymeRules.forward(
     # Use plain Forward (not ForwardWithPrimal) here — we already have the
     # primal above, and `Duplicated{T}` / `BatchDuplicated{T,W}` as the RT
     # annotation asks only for the shadow.
-    mode = _fwd_mode(Val(false), Val(RuntimeActivity), Val(StrongZero))
+    mode = _fwd_mode(Val(RuntimeActivity), Val(StrongZero))
     if W == 1
         shadow_result = Enzyme.autodiff(mode, Const(f_orig), Duplicated{T}, args...)
         shadow = shadow_result[1]::T
@@ -145,7 +144,7 @@ function EnzymeRules.forward(
         args::Vararg{EnzymeCore.Annotation, N}
     ) where {W, N, RuntimeActivity, StrongZero}
     f_orig = unwrap(func.val)
-    mode = _fwd_mode(Val(false), Val(RuntimeActivity), Val(StrongZero))
+    mode = _fwd_mode(Val(RuntimeActivity), Val(StrongZero))
     Enzyme.autodiff(mode, Const(f_orig), Const, args...)
     return nothing
 end
